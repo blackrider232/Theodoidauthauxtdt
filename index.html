@@ -744,7 +744,7 @@
                         </select>
                         <select id="newUserRole" class="border dark:border-gray-600 bg-white dark:bg-gray-800 p-2 rounded text-sm outline-none dark:text-white">
                             <option value="user">Chuyên viên thực hiện</option>
-                            <option value="dept_leader">Lãnh đạo phòng (Xem trong phòng)</option>
+                            <option value="dept_leader">Lãnh đạo phòng (Tạo & quản lý trong phòng)</option>
                             <option value="leader">Ban Giám đốc (Xem toàn Trung tâm)</option>
                             <option value="admin">Quản trị viên (Toàn quyền)</option>
                         </select>
@@ -1213,7 +1213,7 @@
             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Vai trò</label>
             <select id="editUserRole" class="w-full border dark:border-gray-600 bg-gray-50 dark:bg-gray-700 p-2.5 rounded text-sm mb-3 focus:ring-2 focus:ring-blue-500 outline-none dark:text-white">
                 <option value="user">Chuyên viên thực hiện (Chỉ nhiệm vụ cụ thể của mình)</option>
-                <option value="dept_leader">Lãnh đạo phòng (Xem & chỉ đạo trong phòng)</option>
+                <option value="dept_leader">Lãnh đạo phòng (Tạo, giao & chỉnh sửa trong phòng)</option>
                 <option value="leader">Ban Giám đốc (Xem & chỉ đạo toàn Trung tâm)</option>
                 <option value="admin">Quản trị viên (Toàn quyền hệ thống)</option>
             </select>
@@ -2800,7 +2800,7 @@ const defaultDocs = [
             const u = user || currentUser;
             if (!u) return true;
             const r = window.normalizeRole(u.role);
-            return r === 'leader' || r === 'dept_leader';
+            return r === 'leader';
         };
 
         window.getUserDepartment = function(fullnameOrEmail) {
@@ -2866,8 +2866,17 @@ const defaultDocs = [
             if (!u) return false;
             const role = window.normalizeRole(u.role);
             if (role === 'admin') return true;
-            if (role === 'leader' || role === 'dept_leader') return false;
+            if (role === 'leader') return false;
             const pkgOwner = String((pkg && pkg.owner) || (mission && mission.owner) || '').trim();
+            if (role === 'dept_leader') {
+                const myDept = String(u.department || window.getUserDepartment(u.fullname) || window.getUserDepartment(u.email) || '').trim();
+                const pkgDept = window.getPackageDepartment(mission, pkg);
+                if (myDept && pkgDept) {
+                    if (myDept === pkgDept) return true;
+                    return Boolean(pkg && String(pkg.owner || '').trim() === u.fullname);
+                }
+                return pkgOwner === u.fullname || (mission && String(mission.owner || '').trim() === u.fullname);
+            }
             return pkgOwner === u.fullname;
         };
 
@@ -2876,9 +2885,31 @@ const defaultDocs = [
             if (!u || !mission) return false;
             const role = window.normalizeRole(u.role);
             if (role === 'admin') return true;
-            if (role === 'leader' || role === 'dept_leader') return false;
+            if (role === 'leader') return false;
             const mOwner = String(mission.owner || '').trim();
+            if (role === 'dept_leader') {
+                if (mOwner === u.fullname) return true;
+                const myDept = String(u.department || window.getUserDepartment(u.fullname) || window.getUserDepartment(u.email) || '').trim();
+                const mDept = window.getMissionDepartment(mission);
+                if (myDept && mDept && myDept === mDept) return true;
+                if (myDept && !mDept && Array.isArray(mission.packages) && mission.packages.length > 0) {
+                    return mission.packages.every(p => window.getPackageDepartment(mission, p) === myDept);
+                }
+                return false;
+            }
             return mOwner === u.fullname;
+        };
+
+        window.canAddPackageToMission = function(mission, user) {
+            const u = user || currentUser;
+            if (!u || !mission) return false;
+            const role = window.normalizeRole(u.role);
+            if (role === 'admin') return true;
+            if (role === 'leader') return false;
+            if (role === 'dept_leader') {
+                return window.canEditMission(mission, u) || window.canViewMission(mission, u);
+            }
+            return window.canEditMission(mission, u);
         };
 
         window.populateOwnerFilterByDepartment = function() {
@@ -4869,12 +4900,12 @@ const defaultDocs = [
                         let mBorderColor = mission.completed ? 'border-emerald-500' : 'border-gray-200 dark:border-gray-700';
                         let mBgColor = mission.completed ? 'bg-emerald-50 dark:bg-emerald-900/20' : 'bg-slate-50/80 dark:bg-slate-800/60';
 
-                        let addPkgBtn = ""; 
-                        let delMissionBtn = "";
-                        if (canEditMission) {
-                            addPkgBtn = `<button onclick="event.stopPropagation(); window.openCreatePackageModal(${mIndex})" class="bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-medium shadow-sm transition"><i class="fas fa-plus"></i> Nhiệm vụ cụ thể</button>`;
-                            delMissionBtn = `<button onclick="event.stopPropagation(); window.deleteMission(${mIndex})" class="bg-white dark:bg-gray-800 border border-red-200 dark:border-red-800 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm transition" title="Xóa toàn bộ nhiệm vụ"><i class="fas fa-trash-alt"></i></button>`;
-                        }
+                        let addPkgBtn = window.canAddPackageToMission(mission, currentUser)
+                            ? `<button onclick="event.stopPropagation(); window.openCreatePackageModal(${mIndex})" class="bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-medium shadow-sm transition"><i class="fas fa-plus"></i> Nhiệm vụ cụ thể</button>`
+                            : ""; 
+                        let delMissionBtn = canEditMission
+                            ? `<button onclick="event.stopPropagation(); window.deleteMission(${mIndex})" class="bg-white dark:bg-gray-800 border border-red-200 dark:border-red-800 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm transition" title="Xóa toàn bộ nhiệm vụ"><i class="fas fa-trash-alt"></i></button>`
+                            : "";
 
                         // Tính chỉ số tiến độ tổng của Nhiệm vụ lớn (Hoàn thành X/Y nhiệm vụ cụ thể trong phạm vi quyền xem)
                         const mActivePkgs = (mission.packages || []).filter(p => !p.archived && window.canViewPackage(mission, p, currentUser));
@@ -5052,6 +5083,34 @@ const defaultDocs = [
             window.saveDataToGAS(false);
         };
 
+        window.populatePackageOwnerSelect = function(sel, preferredOwner) {
+            if (!sel || !currentUser) return;
+            sel.innerHTML = '';
+            const normRole = window.normalizeRole(currentUser.role);
+            const myDept = String(currentUser.department || window.getUserDepartment(currentUser.fullname) || window.getUserDepartment(currentUser.email) || '').trim();
+            if (normRole === 'user') {
+                sel.innerHTML = `<option value="${escapeHtml(currentUser.fullname)}" selected>${escapeHtml(currentUser.fullname)}${myDept ? ' (' + escapeHtml(myDept) + ')' : ''}</option>`;
+                return;
+            }
+            let candidates = Array.isArray(db.users) ? db.users.slice() : [];
+            if (normRole === 'dept_leader' && myDept) {
+                candidates = candidates.filter(u => String(u.department || '').trim() === myDept);
+            }
+            const targetOwner = preferredOwner || currentUser.fullname;
+            let hasTarget = false;
+            candidates.forEach(u => {
+                const isSelected = (u.fullname === targetOwner);
+                if (isSelected) hasTarget = true;
+                const deptTxt = u.department ? ` (${u.department})` : '';
+                sel.innerHTML += `<option value="${escapeHtml(u.fullname)}" ${isSelected ? 'selected' : ''}>${escapeHtml(u.fullname + deptTxt)}</option>`;
+            });
+            if (targetOwner && !hasTarget) {
+                const tDept = window.getUserDepartment(targetOwner) || myDept;
+                const tDeptTxt = tDept ? ` (${tDept})` : '';
+                sel.innerHTML += `<option value="${escapeHtml(targetOwner)}" selected>${escapeHtml(targetOwner + tDeptTxt)}</option>`;
+            }
+        };
+
         window.openEditPackageModal = function(mIndex, pIndex) {
             let m = db.missions[mIndex];
             let p = m.packages[pIndex];
@@ -5094,18 +5153,7 @@ const defaultDocs = [
             const startInputEl = document.getElementById('editPackageStartDate');
             startInputEl.value = initialStartStr;
             startInputEl.dataset.initialDate = initialStartStr;
-            const sel = document.getElementById('editPackageOwner'); 
-            sel.innerHTML = ''; 
-            const normRole = window.normalizeRole(currentUser.role);
-            if (normRole === 'user') {
-                sel.innerHTML = `<option value="${escapeHtml(currentUser.fullname)}" selected>${escapeHtml(currentUser.fullname)}${currentUser.department ? ' (' + escapeHtml(currentUser.department) + ')' : ''}</option>`;
-            } else {
-                db.users.forEach(u => { 
-                    let isSelected = (u.fullname === p.owner) ? 'selected' : ''; 
-                    let deptTxt = u.department ? ` (${u.department})` : '';
-                    sel.innerHTML += `<option value="${escapeHtml(u.fullname)}" ${isSelected}>${escapeHtml(u.fullname + deptTxt)}</option>`; 
-                }); 
-            }
+            window.populatePackageOwnerSelect(document.getElementById('editPackageOwner'), p.owner);
             document.getElementById('editPackageModal').classList.remove('hidden');
         };
         window.closeEditPackageModal = function() { 
@@ -5119,9 +5167,15 @@ const defaultDocs = [
             let owner = document.getElementById('editPackageOwner').value; 
             let sDate = document.getElementById('editPackageStartDate').value;
             if(!name) return Swal.fire('Lỗi', 'Tên nhiệm vụ cụ thể không được để trống!', 'warning');
+            const normRole = window.normalizeRole(currentUser.role);
+            const myDept = String(currentUser.department || window.getUserDepartment(currentUser.fullname) || window.getUserDepartment(currentUser.email) || '').trim();
+            const ownerDept = window.getUserDepartment(owner);
+            if (normRole === 'dept_leader' && myDept && ownerDept && ownerDept !== myDept) {
+                return Swal.fire('Cảnh báo', 'Lãnh đạo phòng chỉ được phân công cho nhân sự thuộc phòng mình!', 'warning');
+            }
             pkg.name = name; 
             pkg.owner = owner;
-            pkg.department = window.getUserDepartment(owner) || pkg.department || currentUser.department || '';
+            pkg.department = (normRole === 'dept_leader' && myDept) ? myDept : (ownerDept || pkg.department || myDept || '');
             pkg.biddingMethod = document.getElementById('editPackageBiddingMethod').value || window.getDefaultBiddingMethodForProcess(pkg.processType, pkg.processTitle);
             pkg.contractType = document.getElementById('editPackageContractType').value || CONTRACT_TYPE_OPTIONS[0];
             pkg.budget = document.getElementById('editPackageBudget').value.trim();
@@ -6061,11 +6115,22 @@ const defaultDocs = [
 
         // --- CÁC HÀM XÓA, LƯU TRỮ VÀ HOÀN THÀNH ---
         window.deleteMission = function(mIndex) { 
-            if (window.isReadOnlySupervisor(currentUser)) return Swal.fire('Cảnh báo', 'Tài khoản Lãnh đạo chỉ có quyền giám sát và bình luận chỉ đạo!', 'warning'); 
-            if (!window.canEditMission(db.missions[mIndex], currentUser)) return Swal.fire('Cảnh báo', 'Bạn không có quyền xóa Nhiệm vụ này!', 'warning');
+            if (window.isReadOnlySupervisor(currentUser)) return Swal.fire('Cảnh báo', 'Tài khoản Ban Giám đốc chỉ có quyền giám sát!', 'warning'); 
+            const m = db.missions[mIndex];
+            if (!window.canEditMission(m, currentUser)) return Swal.fire('Cảnh báo', 'Bạn không có quyền xóa Nhiệm vụ này!', 'warning');
+            if (window.normalizeRole(currentUser.role) === 'dept_leader') {
+                const myDept = String(currentUser.department || window.getUserDepartment(currentUser.fullname) || window.getUserDepartment(currentUser.email) || '').trim();
+                const hasOtherDeptPkg = Array.isArray(m && m.packages) && m.packages.some(p => {
+                    const pDept = window.getPackageDepartment(m, p);
+                    return pDept && myDept && pDept !== myDept;
+                });
+                if (hasOtherDeptPkg) {
+                    return Swal.fire('Cảnh báo', 'Không thể xóa Nhiệm vụ đang chứa gói thầu của phòng ban khác!', 'warning');
+                }
+            }
             Swal.fire({ 
                 title: 'Xóa Nhiệm vụ?', 
-                text: `Xóa toàn bộ "${db.missions[mIndex].name}" và tất cả nhiệm vụ cụ thể con?`, 
+                text: `Xóa toàn bộ "${m.name}" và tất cả nhiệm vụ cụ thể con?`, 
                 icon: 'error', 
                 showCancelButton: true, 
                 confirmButtonColor: '#d33', 
@@ -6080,7 +6145,7 @@ const defaultDocs = [
         };
 
         window.deletePackage = function(mIndex, pkgIndex) { 
-            if (window.isReadOnlySupervisor(currentUser)) return Swal.fire('Cảnh báo', 'Tài khoản Lãnh đạo chỉ có quyền giám sát và bình luận chỉ đạo!', 'warning'); 
+            if (window.isReadOnlySupervisor(currentUser)) return Swal.fire('Cảnh báo', 'Tài khoản Ban Giám đốc chỉ có quyền giám sát!', 'warning'); 
             if (!window.canEditPackage(db.missions[mIndex], db.missions[mIndex].packages[pkgIndex], currentUser)) return Swal.fire('Cảnh báo', 'Bạn không có quyền xóa Gói thầu này!', 'warning');
             Swal.fire({ 
                 title: 'Xóa Nhiệm vụ cụ thể?', 
@@ -6901,7 +6966,7 @@ const defaultDocs = [
         window.toggleMissionComplete = function(mIndex) { 
             let m = db.missions[mIndex]; 
             if (!window.canEditMission(m, currentUser)) {
-                return Swal.fire('Cảnh báo','Chỉ người tạo Nhiệm vụ hoặc Admin mới được phép chốt!','warning'); 
+                return Swal.fire('Cảnh báo','Chỉ người tạo Nhiệm vụ, Lãnh đạo phòng hoặc Admin mới được phép chốt!','warning'); 
             }
             m.completed = !m.completed; 
             window.renderMissions(); 
@@ -6912,7 +6977,7 @@ const defaultDocs = [
             let m = db.missions[mIndex]; 
             let pkg = m.packages[pkgIndex]; 
             if (!window.canEditPackage(m, pkg, currentUser)) {
-                return Swal.fire('Cảnh báo','Chỉ Chuyên viên phụ trách hoặc Admin mới được phép chốt!','warning'); 
+                return Swal.fire('Cảnh báo','Chỉ Chuyên viên phụ trách, Lãnh đạo phòng hoặc Admin mới được phép chốt!','warning'); 
             }
             pkg.completed = !pkg.completed; 
             window.logActivity(mIndex, pkgIndex, pkg.completed ? "Đã chốt Hoàn thành toàn bộ Nhiệm vụ cụ thể" : "Đã hủy chốt Hoàn thành Gói thầu"); 
@@ -7332,6 +7397,9 @@ const defaultDocs = [
 
         window.openCreatePackageModal = function(mIndex) { 
             if (window.isReadOnlySupervisor(currentUser)) return; 
+            if (!db.missions || !db.missions[mIndex] || !window.canAddPackageToMission(db.missions[mIndex], currentUser)) {
+                return Swal.fire('Cảnh báo', 'Bạn không có quyền thêm gói thầu vào Nhiệm vụ này!', 'warning');
+            }
             currentMissionIndexForNewPackage = mIndex; 
             window.populateProcessDropdowns();
             window.populatePackageMetaDropdowns();
@@ -7344,17 +7412,7 @@ const defaultDocs = [
                 if (!startEl.value) startEl.value = window.formatForDateInput(new Date());
                 if (typeof window.syncDateInputVnDisplay === 'function') window.syncDateInputVnDisplay(startEl);
             }
-            const sel = document.getElementById('pkgOwner'); 
-            sel.innerHTML = ''; 
-            const normRole = window.normalizeRole(currentUser.role);
-            if (normRole === 'user') {
-                sel.innerHTML = `<option value="${escapeHtml(currentUser.fullname)}" selected>${escapeHtml(currentUser.fullname)}${currentUser.department ? ' (' + escapeHtml(currentUser.department) + ')' : ''}</option>`;
-            } else {
-                db.users.forEach(u => { 
-                    let deptTxt = u.department ? ` (${u.department})` : '';
-                    sel.innerHTML += `<option value="${escapeHtml(u.fullname)}" ${u.fullname === currentUser.fullname ? 'selected' : ''}>${escapeHtml(u.fullname + deptTxt)}</option>`; 
-                }); 
-            }
+            window.populatePackageOwnerSelect(document.getElementById('pkgOwner'), currentUser.fullname);
             document.getElementById('createPackageModal').classList.remove('hidden'); 
         };
         window.closeCreatePackageModal = function() { 
@@ -7366,11 +7424,20 @@ const defaultDocs = [
             if (mIndex < 0 || !db.missions || !db.missions[mIndex]) {
                 return Swal.fire('Lỗi', 'Không tìm thấy Nhiệm vụ chính để thêm gói thầu!', 'error');
             }
+            if (!window.canAddPackageToMission(db.missions[mIndex], currentUser)) {
+                return Swal.fire('Cảnh báo', 'Bạn không có quyền thêm gói thầu vào Nhiệm vụ này!', 'warning');
+            }
             const name = document.getElementById('projName').value.trim();
             const startDateStr = document.getElementById('projStartDate').value;
             const typeKey = document.getElementById('projType').value;
             const owner = document.getElementById('pkgOwner').value;
             if (!name || !startDateStr) return Swal.fire('Lỗi', 'Vui lòng điền đủ thông tin nhiệm vụ cụ thể!', 'warning');
+            const normRole = window.normalizeRole(currentUser.role);
+            const myDept = String(currentUser.department || window.getUserDepartment(currentUser.fullname) || window.getUserDepartment(currentUser.email) || '').trim();
+            const ownerDept = window.getUserDepartment(owner);
+            if (normRole === 'dept_leader' && myDept && ownerDept && ownerDept !== myDept) {
+                return Swal.fire('Cảnh báo', 'Lãnh đạo phòng chỉ được giao gói thầu cho nhân sự thuộc phòng mình!', 'warning');
+            }
             if (!typeKey || !db.processTemplates || !db.processTemplates[typeKey]) {
                 return Swal.fire('Chưa có quy trình mẫu', 'Vui lòng chọn một quy trình áp dụng hợp lệ (hoặc tạo quy trình mẫu trong mục Quy trình)!', 'warning');
             }
@@ -7398,7 +7465,7 @@ const defaultDocs = [
                     };
                 });
             }
-            const pkgDept = window.getUserDepartment(owner) || currentUser.department || '';
+            const pkgDept = (normRole === 'dept_leader' && myDept) ? myDept : (ownerDept || myDept || '');
             db.missions[mIndex].packages.push({
                 id: Date.now(),
                 name: name,

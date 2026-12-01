@@ -20,7 +20,7 @@
 Hệ thống duy trì đúng **4 vai trò** (đã loại bỏ hoàn toàn vai trò kiểm toán viên `auditor`):
 - **`admin` — Quản trị viên (Admin):** Toàn quyền quản trị hệ thống, quy trình mẫu, biểu mẫu chuẩn, tài khoản nhân sự, văn bản pháp quy, sao lưu và dữ liệu nghiệp vụ toàn Trung tâm.
 - **`leader` — Ban Giám đốc:** Chế độ **Giám sát chỉ đọc (Read-only Supervisor)** trên toàn bộ 4 phòng chuyên môn của Trung tâm.
-- **`dept_leader` — Lãnh đạo phòng:** Chế độ **Giám sát chỉ đọc (Read-only Supervisor)** đối với toàn bộ nhiệm vụ và gói thầu thuộc phòng chuyên môn của mình. *(Mã `team_lead` cũ trong CSDL nếu có sẽ tự động quy đổi sang `dept_leader`).*
+- **`dept_leader` — Lãnh đạo phòng:** Quản lý toàn diện trong **phòng chuyên môn của mình**: xem, tạo mới nhiệm vụ, tạo gói thầu, phân công chuyên viên trong phòng, chỉnh sửa/lưu trữ/chốt hoàn thành các nhiệm vụ & gói thầu thuộc phòng mình (và thêm gói thầu của phòng mình vào nhiệm vụ dùng chung có phần việc của phòng). *(Mã `team_lead` cũ trong CSDL nếu có sẽ tự động quy đổi sang `dept_leader`).*
 - **`user` — Chuyên viên thực hiện:** Trực tiếp khởi tạo và cập nhật tiến độ, hồ sơ, ghi chú trên các nhiệm vụ/gói thầu do chính mình phụ trách (`owner`). *(Mọi mã quyền không xác định hoặc `auditor` cũ đều tự động quy đổi về `user`).*
 
 ---
@@ -32,11 +32,11 @@ Hệ thống duy trì đúng **4 vai trò** (đã loại bỏ hoàn toàn vai tr
 | **Phạm vi xem Danh sách dự án, Kanban, Lịch biểu, Dashboard** | Toàn bộ 4 phòng | Toàn bộ 4 phòng | Chỉ các nhiệm vụ/gói thầu thuộc **phòng mình** (hoặc mình đứng tên) | Chỉ các nhiệm vụ/gói thầu do **chính mình phụ trách (`owner`)** |
 | **Bộ lọc Phòng chuyên môn & Chuyên viên** | Mở khóa lọc cả 4 phòng & toàn bộ chuyên viên | Mở khóa lọc cả 4 phòng & toàn bộ chuyên viên | Khóa cố định ở phòng mình; lọc được các chuyên viên trong phòng | Khóa cố định ở phòng mình và tên chính mình |
 | **Xuất báo cáo Excel / PDF / In ấn** | Toàn bộ dữ liệu được xem | Toàn bộ dữ liệu toàn Trung tâm | Dữ liệu trong phạm vi phòng mình | Dữ liệu các gói thầu do mình phụ trách |
-| **Tạo mới Nhiệm vụ chính / Gói thầu (Nhiệm vụ cụ thể)** | Có (phân công được cho mọi chuyên viên) | **Không** (ẩn nút tạo, chỉ giám sát) | **Không** (ẩn nút tạo, chỉ giám sát) | Có (khi tạo gói thầu, người phụ trách mặc định khóa vào tên chính mình) |
-| **Chỉnh sửa thông tin Nhiệm vụ / Gói thầu** | Toàn quyền mọi gói thầu | **Không** (chỉ đọc) | **Không** (chỉ đọc) | Chỉ gói thầu/nhiệm vụ có `owner === fullname` của mình |
-| **Tích hoàn thành bước, thêm việc nhỏ, đính kèm file/link, ghi chú nhanh, đổi thứ tự bước** | Toàn quyền mọi gói thầu | **Không** (khóa checkbox & nút sửa) | **Không** (khóa checkbox & nút sửa) | Chỉ trên gói thầu do chính mình phụ trách (`owner`) |
-| **Hoàn tác / Làm lại (`Ctrl+Z` / `Ctrl+Y`)** | Có | Không có thao tác ghi | Không có thao tác ghi | Có (trong phạm vi thao tác của mình) |
-| **Lưu trữ / Khôi phục / Xóa Nhiệm vụ hoặc Gói thầu** | Toàn quyền | **Không** | **Không** | Chỉ trên nhiệm vụ/gói thầu do mình đứng tên `owner` |
+| **Tạo mới Nhiệm vụ chính / Gói thầu (Nhiệm vụ cụ thể)** | Có (phân công được cho mọi chuyên viên) | **Không** (ẩn nút tạo, chỉ giám sát) | **Có** (tạo nhiệm vụ, tạo gói thầu & phân công cho chuyên viên **trong phòng mình**) | Có (khi tạo gói thầu, người phụ trách mặc định khóa vào tên chính mình) |
+| **Chỉnh sửa thông tin Nhiệm vụ / Gói thầu** | Toàn quyền mọi gói thầu | **Không** (chỉ đọc) | **Có** với các nhiệm vụ/gói thầu **thuộc phòng mình** (chỉ được đổi chủ trì trong phạm vi phòng mình) | Chỉ gói thầu/nhiệm vụ có `owner === fullname` của mình |
+| **Tích hoàn thành bước, thêm việc nhỏ, đính kèm file/link, ghi chú nhanh, đổi thứ tự bước** | Toàn quyền mọi gói thầu | **Không** (khóa checkbox & nút sửa) | **Có** trên mọi gói thầu **thuộc phòng mình** | Chỉ trên gói thầu do chính mình phụ trách (`owner`) |
+| **Hoàn tác / Làm lại (`Ctrl+Z` / `Ctrl+Y`)** | Có | Không có thao tác ghi | Có (trong phạm vi phòng mình) | Có (trong phạm vi thao tác của mình) |
+| **Lưu trữ / Khôi phục / Xóa Nhiệm vụ hoặc Gói thầu** | Toàn quyền | **Không** | Xóa gói thầu/nhiệm vụ **thuộc phòng mình** (chặn xóa nhiệm vụ nếu có gói của phòng khác; chỉ Admin lưu trữ/khôi phục) | Chỉ trên nhiệm vụ/gói thầu do mình đứng tên `owner` |
 | **Xem Nhật ký hoạt động gói thầu (Audit Log)** | Xem toàn Trung tâm | Xem toàn Trung tâm | Xem các gói thuộc phòng mình | **Không** có quyền mở xem Nhật ký kiểm tra |
 | **Biểu mẫu công đoạn (`templateForm`)** | Tải lên / Gắn link / Xóa mẫu chuẩn, đồng bộ sang gói đang chạy & Tải về máy | Chỉ hiện nút ở bước có mẫu & **chỉ tải biểu mẫu về máy** | Chỉ hiện nút ở bước có mẫu & **chỉ tải biểu mẫu về máy** | Chỉ hiện nút ở bước có mẫu & **chỉ tải biểu mẫu về máy** (không có quyền sửa trực tiếp mẫu gốc) |
 | **Tab Văn bản pháp quy (`view-docs`)** | Xem + Thêm / Sửa / Xóa văn bản & file đính kèm | Chỉ xem & mở văn bản | Chỉ xem & mở văn bản | Chỉ xem & mở văn bản |
@@ -49,8 +49,9 @@ Hệ thống duy trì đúng **4 vai trò** (đã loại bỏ hoàn toàn vai tr
 ## 3. Logic Kiểm Tra Quyền Trong Ứng Dụng (Frontend Guards)
 
 ### 3.1. Nguyên tắc Giám sát chỉ đọc (`isReadOnlySupervisor`)
-- Áp dụng cho `leader` (Ban Giám đốc) và `dept_leader` (Lãnh đạo phòng).
-- Lý do thiết kế: Giúp Lãnh đạo Trung tâm và Lãnh đạo phòng theo dõi tiến độ, hạn chót, cảnh báo quá hạn, tải biểu mẫu/tài liệu và kiểm tra Nhật ký hoạt động trên máy tính hoặc điện thoại mà **không lo chạm nhầm** làm thay đổi trạng thái hoàn thành hoặc xóa nhầm dữ liệu của chuyên viên.
+- Áp dụng riêng cho `leader` (**Ban Giám đốc**).
+- Lý do thiết kế: Giúp Lãnh đạo Trung tâm (Ban Giám đốc) theo dõi tiến độ, hạn chót, cảnh báo quá hạn, tải biểu mẫu/tài liệu và kiểm tra Nhật ký hoạt động trên máy tính hoặc điện thoại mà **không lo chạm nhầm** làm thay đổi trạng thái hoàn thành hoặc xóa nhầm dữ liệu của các phòng.
+- **Lãnh đạo phòng (`dept_leader`)** không bị khóa chỉ đọc: được phép tạo nhiệm vụ, tạo gói thầu, phân công và chỉnh sửa đầy đủ các nhiệm vụ/gói thầu thuộc phòng chuyên môn của mình.
 
 ### 3.2. Logic xác định Phòng ban của Nhiệm vụ & Gói thầu
 - **Phòng của Nhiệm vụ chính (`getMissionDepartment`):** Lấy `mission.department`; nếu dữ liệu cũ chưa có trường này thì tự động tra cứu phòng ban của `mission.owner` trong danh sách nhân sự.
@@ -66,9 +67,10 @@ Hệ thống duy trì đúng **4 vai trò** (đã loại bỏ hoàn toàn vai tr
   - `dept_leader` xem được mọi Nhiệm vụ chính thuộc phòng mình hoặc có chứa ít nhất 1 gói thầu thuộc phòng mình.
   - `user` xem được Nhiệm vụ chính do mình tạo hoặc có chứa ít nhất 1 gói thầu do mình phụ trách (các gói thầu của người khác nằm chung trong Nhiệm vụ chính đó vẫn bị ẩn đối với `user`).
 
-### 3.4. Logic Quyền Chỉnh sửa (`canEditPackage` & `canEditMission`)
-- Nếu `role === 'admin'` -> Luôn cho phép chỉnh sửa (`true`).
-- Nếu `role === 'leader'` hoặc `role === 'dept_leader'` -> Luôn từ chối chỉnh sửa (`false`).
+### 3.4. Logic Quyền Chỉnh sửa (`canEditPackage`, `canEditMission` & `canAddPackageToMission`)
+- Nếu `role === 'admin'` -> Luôn cho phép chỉnh sửa & thêm gói thầu (`true`).
+- Nếu `role === 'leader'` -> Luôn từ chối chỉnh sửa & thêm gói thầu (`false`).
+- Nếu `role === 'dept_leader'` -> Cho phép chỉnh sửa gói thầu/nhiệm vụ **thuộc phòng chuyên môn của mình** (`pkgDept === myDept` / `mDept === myDept` / mình là `owner`) và cho phép thêm gói thầu của phòng mình (`canAddPackageToMission`) vào cả nhiệm vụ phòng mình lẫn nhiệm vụ dùng chung mà phòng mình tham gia.
 - Nếu `role === 'user'` -> Chỉ cho phép chỉnh sửa khi `owner === currentUser.fullname`.
 - **Quy tắc tuần tự các bước trong gói thầu:** Ngay cả khi có quyền `canEditPackage`, một bước công việc (và các việc nhỏ bên trong) chỉ mở khóa cho phép tích hoàn thành khi **tất cả các bước đứng trước nó đã hoàn thành** (`!anyPrevIncomplete`).
 
