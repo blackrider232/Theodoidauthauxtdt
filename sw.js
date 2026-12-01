@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sce-dauthau-v2-enterprise-v27';
+const CACHE_NAME = 'sce-dauthau-v2-enterprise-v28';
 const ASSETS_TO_CACHE = [
     './',
     './index.html',
@@ -56,8 +56,16 @@ self.addEventListener('fetch', (event) => {
     }
 
     // Network-First cho giao diện tĩnh để luôn nhận bản vá bảo mật mới nhất
+    const isSameOrigin = (() => {
+        try {
+            return new URL(reqUrl).origin === self.location.origin;
+        } catch (e) {
+            return false;
+        }
+    })();
+
     event.respondWith(
-        fetch(event.request)
+        (isSameOrigin ? fetch(reqUrl, { cache: 'no-cache' }) : fetch(event.request))
             .then((networkResponse) => {
                 if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
                     const responseToCache = networkResponse.clone();
@@ -68,7 +76,7 @@ self.addEventListener('fetch', (event) => {
                 return networkResponse;
             })
             .catch(() => {
-                return caches.match(event.request);
+                return caches.match(event.request, { ignoreSearch: true });
             })
     );
 });
