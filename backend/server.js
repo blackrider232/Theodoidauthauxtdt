@@ -278,14 +278,49 @@ app.get('/api/profiles', authenticateToken, async (req, res) => {
     }
 });
 
-// 7. Cập nhật quyền / duyệt tài khoản (Chỉ Admin)
+// 7. Cập nhật thông tin / mật khẩu / quyền tài khoản (Admin cập nhật mọi user; User tự cập nhật họ tên & mật khẩu của chính mình)
 app.put('/api/profiles/:id', authenticateToken, async (req, res) => {
     try {
-        if (req.user.role !== 'admin') {
-            return res.status(403).json({ error: 'Chỉ Quản trị viên được thay đổi thông tin này' });
+        const rawId = String(req.params.id || '').trim();
+        if (!rawId) {
+            return res.status(400).json({ error: 'Thiếu mã định danh người dùng' });
         }
-        const { id } = req.params;
-        const { role, department, is_active, fullname } = req.body;
+        const isNumeric = /^\d+$/.test(rawId);
+        const paramId = isNumeric ? parseInt(rawId, 10) : rawId;
+        const lookupWhere = isNumeric ? 'id = $1' : 'LOWER(email) = LOWER($1)';
+
+        const existingRes = await pool.query(
+            `SELECT id, email, fullname, role, department, is_active FROM sce_v2_profiles WHERE ${lookupWhere}`,
+            [paramId]
+        );
+        if (existingRes.rows.length === 0) {
+            return res.status(404).json({ error: 'Không tìm thấy người dùng' });
+        }
+
+        const targetUser = existingRes.rows[0];
+        const isAdmin = req.user && req.user.role === 'admin';
+        const sameNumericId = Boolean(req.user && req.user.id && parseInt(req.user.id, 10) === parseInt(targetUser.id, 10));
+        const sameEmail = Boolean(req.user && req.user.email && targetUser.email && String(req.user.email).trim().toLowerCase() === String(targetUser.email).trim().toLowerCase());
+        const isSelf = sameNumericId || sameEmail;
+
+        if (!isAdmin && !isSelf) {
+            return res.status(403).json({ error: 'Bạn chỉ được phép cập nhật thông tin tài khoản của chính mình' });
+        }
+
+        const body = req.body || {};
+        const cleanFullname = (typeof body.fullname === 'string' && body.fullname.trim()) ? body.fullname.trim() : null;
+        const nextRole = isAdmin && typeof body.role === 'string' && body.role.trim() ? body.role.trim() : null;
+        const nextDepartment = isAdmin && body.department !== undefined ? String(body.department || '').trim() : null;
+        const nextIsActive = isAdmin && typeof body.is_active === 'boolean' ? body.is_active : null;
+
+        let passwordHash = null;
+        if (typeof body.password === 'string' && body.password.trim().length > 0) {
+            const cleanPassword = body.password.trim();
+            if (cleanPassword.length < 6) {
+                return res.status(400).json({ error: 'Mật khẩu mới phải có ít nhất 6 ký tự' });
+            }
+            passwordHash = await bcrypt.hash(cleanPassword, 10);
+        }
 
         const updateRes = await pool.query(`
             UPDATE sce_v2_profiles
@@ -293,15 +328,17 @@ app.put('/api/profiles/:id', authenticateToken, async (req, res) => {
                 department = COALESCE($2, department),
                 is_active = COALESCE($3, is_active),
                 fullname = COALESCE($4, fullname),
+                password_hash = COALESCE($5, password_hash),
                 updated_at = now()
-            WHERE id = $5
+            WHERE id = $6
             RETURNING id, email, fullname, role, department, is_active
-        `, [role, department, is_active, fullname, id]);
+        `, [nextRole, nextDepartment, nextIsActive, cleanFullname, passwordHash, targetUser.id]);
 
-        if (updateRes.rows.length === 0) {
-            return res.status(404).json({ error: 'Không tìm thấy người dùng' });
-        }
-        res.json({ success: true, user: updateRes.rows[0] });
+        res.json({
+            success: true,
+            passwordUpdated: Boolean(passwordHash),
+            user: updateRes.rows[0]
+        });
     } catch (err) {
         res.status(500).json({ error: 'Lỗi cập nhật người dùng: ' + err.message });
     }

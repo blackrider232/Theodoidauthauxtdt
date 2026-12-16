@@ -22,7 +22,7 @@ services:
     working_dir: /app
     volumes:
       - ./:/app
-    command: node server.js
+    command: node --watch server.js
     ports:
       - "3000:3000"
     environment:

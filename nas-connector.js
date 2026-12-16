@@ -5,7 +5,7 @@
  */
 
 (function() {
-    const DEFAULT_NAS_URL = 'https://bali-scientific-throughout-girls.trycloudflare.com';
+    const DEFAULT_NAS_URL = 'https://lip-valuation-combinations-twenty.trycloudflare.com';
     const LEGACY_URL_KEY = 'sce_nas_backend_url';
     const CUSTOM_URL_KEY = 'sce_nas_custom_url';
     const AUTO_URL_KEY = 'sce_nas_auto_url';
@@ -313,10 +313,10 @@
             return await res.json();
         },
 
-        // 7. Cập nhật quyền / duyệt tài khoản (Admin)
+        // 7. Cập nhật quyền / duyệt tài khoản (Admin) hoặc tự đổi thông tin/mật khẩu
         updateProfile: async function(id, updates) {
             const token = this.getToken();
-            const { res } = await this._request(`/api/profiles/${id}`, {
+            const { res } = await this._request(`/api/profiles/${encodeURIComponent(id)}`, {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',

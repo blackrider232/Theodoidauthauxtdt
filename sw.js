@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sce-dauthau-v2-enterprise-v29';
+const CACHE_NAME = 'sce-dauthau-v2-enterprise-v30';
 const ASSETS_TO_CACHE = [
     './',
     './index.html',

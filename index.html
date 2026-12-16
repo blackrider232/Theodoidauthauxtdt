@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <!-- NAS Synology Connector -->
-    <script src="nas-connector.js?v=20261201"></script>
+    <script src="nas-connector.js?v=20261216"></script>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>tailwind.config = { darkMode: 'class' }</script>
@@ -7330,28 +7330,62 @@ const defaultDocs = [
 
         window.saveProfile = async function() {
             const newName = document.getElementById('profileFullname').value.trim();
-            const newPass = document.getElementById('profilePassword').value.trim();
+            const passEl = document.getElementById('profilePassword');
+            const newPass = passEl ? passEl.value.trim() : '';
             if (!newName) return Swal.fire('Lỗi', 'Họ và tên không được để trống!', 'warning');
             if (newPass && newPass.length < 6) return Swal.fire('Lỗi', 'Mật khẩu mới phải có ít nhất 6 ký tự!', 'warning');
+
+            const targetId = currentUser ? (currentUser.id || currentUser.email || currentUser.username) : '';
+            if (!window.SCE_NAS || !targetId) {
+                return Swal.fire('Lỗi', 'Không xác định được tài khoản kết nối NAS Synology. Vui lòng đăng nhập lại!', 'error');
+            }
 
             const loader = document.getElementById('loader');
             if (loader) loader.style.display = 'flex';
             try {
-                if (window.SCE_NAS && currentUser.id) {
-                    const updates = { fullname: newName };
-                    if (newPass) updates.password = newPass;
-                    await window.SCE_NAS.updateProfile(currentUser.id, updates);
+                const updates = { fullname: newName };
+                if (newPass) updates.password = newPass;
+                const updateRes = await window.SCE_NAS.updateProfile(targetId, updates);
+
+                if (newPass && (!updateRes || !updateRes.passwordUpdated)) {
+                    throw new Error('Máy chủ NAS chưa cập nhật mật khẩu mới (container sce_dauthau_api đang chạy bản cũ). Hãy mở Container Manager tại http://172.16.91.97:5000 và bấm Restart container sce_dauthau_api rồi thử lại!');
                 }
 
+                const oldFullname = currentUser.fullname;
+                if (updateRes && updateRes.user && updateRes.user.id && !currentUser.id) {
+                    currentUser.id = updateRes.user.id;
+                }
                 currentUser.fullname = newName;
+                window.SCE_NAS.setUser(currentUser);
+
                 const userIndex = db.users.findIndex(u => (u.email || u.username) === (currentUser.email || currentUser.username));
                 if (userIndex !== -1) {
                     db.users[userIndex].fullname = newName;
                 }
+                if (oldFullname && oldFullname !== newName && db.missions && Array.isArray(db.missions)) {
+                    db.missions.forEach(m => {
+                        if (m.owner === oldFullname) m.owner = newName;
+                        if (Array.isArray(m.packages)) {
+                            m.packages.forEach(p => {
+                                if (p.owner === oldFullname) p.owner = newName;
+                            });
+                        }
+                    });
+                    window.populateOwnerFilterByDepartment();
+                    window.renderMissions();
+                }
+
+                if (passEl) passEl.value = '';
                 window.renderUserBadge();
                 await window.saveDataToGAS(false);
                 window.closeProfileModal();
-                Swal.fire('Thành công', 'Đã cập nhật thông tin hồ sơ trên máy chủ NAS Synology!', 'success');
+                Swal.fire(
+                    'Thành công',
+                    newPass
+                        ? 'Đã đổi mật khẩu và cập nhật hồ sơ thành công trên máy chủ NAS Synology!'
+                        : 'Đã cập nhật thông tin hồ sơ trên máy chủ NAS Synology!',
+                    'success'
+                );
             } catch (err) {
                 Swal.fire('Lỗi cập nhật', err.message, 'error');
             } finally {
@@ -8171,8 +8205,8 @@ window.updateDoc = function(i, f, v) {
             const passInput = document.getElementById('editUserPassword');
             if (passInput) {
                 passInput.value = '';
-                passInput.placeholder = 'Do chính chủ tự đổi qua NAS Synology';
-                passInput.disabled = true;
+                passInput.placeholder = 'Bỏ trống nếu không đổi (tối thiểu 6 ký tự)';
+                passInput.disabled = false;
             }
             document.getElementById('editUserModal').classList.remove('hidden');
         };
@@ -8187,12 +8221,34 @@ window.updateDoc = function(i, f, v) {
             const deptEl = document.getElementById('editUserDepartment');
             const d = deptEl ? deptEl.value.trim() : '';
             const r = window.normalizeRole(document.getElementById('editUserRole').value);
+            const passEl = document.getElementById('editUserPassword');
+            const newPass = passEl ? passEl.value.trim() : '';
             if (!f) return Swal.fire('Lỗi', 'Vui lòng nhập Họ và tên hiển thị!', 'warning');
+            if (newPass && newPass.length < 6) return Swal.fire('Lỗi', 'Mật khẩu mới phải có ít nhất 6 ký tự!', 'warning');
             if ((r === 'user' || r === 'dept_leader') && (!d || !window.SCE_DEPARTMENTS.includes(d))) {
                 return Swal.fire('Thiếu Phòng chuyên môn', 'Vui lòng chọn 1 trong 4 Phòng chuyên môn cho Lãnh đạo phòng / Chuyên viên!', 'warning');
             }
 
             const targetUser = db.users[currentEditUserIndex];
+            const profileTargetId = targetUser.id || targetUser.email || targetUser.username;
+
+            // Cập nhật thông tin tài khoản / mật khẩu lên Máy chủ NAS trước khi đồng bộ state local
+            if (profileTargetId && window.SCE_NAS) {
+                try {
+                    const updates = { fullname: f, role: r, department: d };
+                    if (newPass) updates.password = newPass;
+                    const upRes = await window.SCE_NAS.updateProfile(profileTargetId, updates);
+                    if (newPass && (!upRes || !upRes.passwordUpdated)) {
+                        return Swal.fire('Chưa cập nhật được mật khẩu', 'Máy chủ NAS chưa nạp bản backend mới. Vui lòng Restart container sce_dauthau_api trong Container Manager (http://172.16.91.97:5000) rồi thử lại!', 'warning');
+                    }
+                    if (upRes && upRes.user && upRes.user.id && !targetUser.id) {
+                        targetUser.id = upRes.user.id;
+                    }
+                } catch (e) {
+                    return Swal.fire('Lỗi cập nhật trên NAS', e.message || 'Không thể cập nhật thông tin tài khoản trên NAS Synology', 'error');
+                }
+            }
+
             const oldFullname = targetUser.fullname;
             targetUser.fullname = f;
             targetUser.role = r;
@@ -8216,28 +8272,21 @@ window.updateDoc = function(i, f, v) {
                 });
             }
 
-            // Cập nhật thông tin tài khoản lên Máy chủ NAS
-            if (targetUser.id && window.SCE_NAS) {
-                try {
-                    await window.SCE_NAS.updateProfile(targetUser.id, { fullname: f, role: r, department: d });
-                } catch (e) {
-                    console.warn("Lỗi cập nhật profile trên NAS:", e);
-                }
-            }
-
             if ((currentUser.email || currentUser.username) === (targetUser.email || targetUser.username)) {
                 currentUser.fullname = f;
                 currentUser.role = r;
                 currentUser.department = d;
+                if (window.SCE_NAS) window.SCE_NAS.setUser(currentUser);
                 window.renderUserBadge();
             }
 
+            if (passEl) passEl.value = '';
             window.populateOwnerFilterByDepartment();
             window.closeEditUserModal();
             await window.renderUsers();
             window.renderMissions();
             await window.saveDataToGAS(false);
-            window.toast.fire({ icon: 'success', title: 'Đã cập nhật phân quyền & phòng chuyên môn!' });
+            window.toast.fire({ icon: 'success', title: newPass ? 'Đã đặt lại mật khẩu và cập nhật tài khoản!' : 'Đã cập nhật phân quyền & phòng chuyên môn!' });
         };
 
         // --- XUẤT EXCEL CHUẨN (.XLSX) DÙNG SHEETJS ---
